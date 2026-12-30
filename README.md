@@ -31,7 +31,11 @@ result = solve(pressure, temperature, radiation, gas, gravity=9.81)
 result.converged, result.temperature, result.convective_flux
 ```
 
-[examples/grey_atmosphere.py](examples/grey_atmosphere.py) is a complete case.
+Examples:
+
+- [grey_atmosphere.py](examples/grey_atmosphere.py): a complete case without other packages.
+- [steam_270bar](examples/steam_270bar): equilibrium of a steam atmosphere with Pyharp.
+- [sub_neptune_fluxes](examples/sub_neptune_fluxes): Pyharp fluxes on two fixed profiles.
 
 - `method="newton"` (default) solves for the whole column at once, then checks the result
   with one radiative step and convective adjustment. If the check fails, it continues with
