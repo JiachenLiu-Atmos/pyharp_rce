@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,11 +7,17 @@ name = "pyharp-rce"
 version = "0.1.0"
 description = "One-dimensional radiative-convective equilibrium with a single condensable species."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Jiachen Liu" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/JiachenLiu-Atmos/pyharp_rce"
 
 [tool.setuptools.packages.find]
 where = ["src"]

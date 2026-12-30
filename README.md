@@ -8,7 +8,7 @@ the time integration. You supply the radiation as a function, for example from
 ## Install
 
 ```bash
-pip install .
+pip install git+https://github.com/JiachenLiu-Atmos/pyharp_rce.git
 ```
 
 ## Use
@@ -78,7 +78,13 @@ The time integration that follows can then take many steps.
 
 ## Test
 
+From a clone of the repository:
+
 ```bash
 pip install ".[test]"
 pytest
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
