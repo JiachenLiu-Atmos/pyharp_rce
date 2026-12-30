@@ -42,7 +42,7 @@ def solve(pressure, temperature, radiation, gas, gravity, *, method="newton",
           newton_max_steps=100, max_steps=100000,
           dt=3600.0, max_dt=240 * 3600.0, max_dt_k=0.2, flux_tolerance=0.2,
           heating_tolerance=0.01, vapor_tolerance=1e-7, boost_alpha=1.0, boost_pressure=1e5,
-          boost_mid=1.0, boost_thresholds=(1.0, 0.2), log=None, log_interval=240):
+          boost_mid=1.0, boost_thresholds=(1.0, 0.2), accelerate=False, log=None, log_interval=240):
     """Find radiative-convective equilibrium. Profiles run bottom to top.
 
     radiation(T, q) returns the net upward radiative flux (W/m²) at the faces given by
@@ -61,6 +61,11 @@ def solve(pressure, temperature, radiation, gas, gravity, *, method="newton",
     layers; the convergence test never includes this boost. alpha is boost_alpha, at most
     boost_mid once the column tendency is below the first of boost_thresholds (W/m²), and
     0 below the second.
+
+    accelerate=True replaces this boost and the common time step: every layer takes its own
+    pseudo time step, and layers that convect together share one. This reaches equilibrium
+    in far fewer steps, but the path has no physical time (time_days is nan). The
+    convergence test is the same.
 
     method "direct" with max_steps=0 only evaluates the given profile.
     """
@@ -95,6 +100,7 @@ def solve(pressure, temperature, radiation, gas, gravity, *, method="newton",
                                          max_steps=newton_max_steps, log=log)
 
     elapsed, step_limit = 0., min(dt, max_dt)
+    local = _LocalSteps(len(p)) if accelerate else None
     for i in range(max_steps + 1):
         q, net = gas.vapor(t, p), net_flux(t)
         cp = gas.heat_capacity(q)
@@ -127,11 +133,15 @@ def solve(pressure, temperature, radiation, gas, gravity, *, method="newton",
                 f"dt={step:.4g} s")
         if converged or i == max_steps:
             break
+        convective = np.any(np.abs(convection) * step > 1e-10, axis=0)
+        if accelerate:
+            change = local.change(heating, mass * cp, convective)
+            t = advance(change / step, step)[0].copy()
+            continue
         tendency = float(np.sum(mass * cp * np.abs(total)))
         full, off = boost_thresholds
         alpha = (0. if tendency < off else
                  min(boost_alpha, boost_mid) if tendency < full else boost_alpha)
-        convective = np.any(np.abs(convection) * step > 1e-10, axis=0)
         boost = _boost(p, mass * cp, mass, heating, convective, boost_pressure, alpha)
         if np.any(boost):
             rate = heating + boost
@@ -147,15 +157,47 @@ def solve(pressure, temperature, radiation, gas, gravity, *, method="newton",
                   mass=mass, net_flux=net, convective_flux=convective_flux,
                   radiative_heating=heating * DAY, dry_heating=convection[0] * DAY,
                   moist_heating=convection[1] * DAY, flux_imbalance=imbalance, iterations=i,
-                  time_days=elapsed / DAY, newton_steps=newton_steps, newton_residual=score)
+                  time_days=np.nan if accelerate else elapsed / DAY,
+                  newton_steps=newton_steps, newton_residual=score)
+
+
+def _regions(convective):
+    """Slices of neighboring convecting layers."""
+    edges = np.flatnonzero(np.diff(np.r_[False, convective, False]))
+    return [slice(start, stop) for start, stop in edges.reshape(-1, 2)]
+
+
+class _LocalSteps:
+    """One pseudo time step per layer: halved when its heating changes sign, else grown."""
+
+    def __init__(self, layers):
+        self.step = np.full(layers, 0.5 * DAY)
+        self.previous = np.zeros(layers)
+
+    def change(self, heating, capacity, convective):
+        """Radiative temperature change (K). A convective region keeps its energy budget."""
+        regions = _regions(convective)
+        mean = heating.copy()
+        for region in regions:
+            c = capacity[region]
+            mean[region] = np.sum(c * heating[region]) / np.sum(c)
+        factor = np.where(mean * self.previous < 0, 0.5, 1.2)
+        self.step = np.clip(self.step * factor, 1e-4 * DAY, 1e4 * DAY)
+        self.previous = mean
+        change = np.clip(heating * self.step, -3., 3.)
+        for region in regions:
+            # The lowest layer holds the heating of the surface, which convection spreads.
+            rates = np.abs(heating[region])[1 if region.start == 0 else 0:]
+            shared = min(self.step[region].min(), 3. / max(rates.max(initial=0.), 1e-30))
+            self.step[region] = shared
+            change[region] = heating[region] * shared
+        return change
 
 
 def _boost(pressure, capacity, mass, heating, convective, reference, alpha):
     """Extra heating rate. Each convective region gets one, capacity-weighted value."""
     boost = (np.maximum(1., (pressure / reference)**alpha) - 1) * heating
-    edges = np.flatnonzero(np.diff(np.r_[False, convective, False]))
-    for start, stop in edges.reshape(-1, 2):
-        region = slice(start, stop)
+    for region in _regions(convective):
         mean_pressure = np.sum(mass[region] * pressure[region]) / np.sum(mass[region])
         factor = max(1., (mean_pressure / reference)**alpha)
         c = capacity[region]

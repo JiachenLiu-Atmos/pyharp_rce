@@ -14,7 +14,11 @@ requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
 [project.optional-dependencies]
+run = ["pyyaml", "netCDF4"]  # and Pyharp
 test = ["pytest"]
+
+[project.scripts]
+pyharp-rce = "pyharp_rce.run:main"
 
 [project.urls]
 Repository = "https://github.com/JiachenLiu-Atmos/pyharp_rce"

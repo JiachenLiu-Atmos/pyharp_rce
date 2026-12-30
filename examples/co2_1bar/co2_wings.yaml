@@ -1,0 +1,27 @@
+# 1 bar CO2 atmosphere under the Sun, after Ding & Wordsworth (2019);
+# sub-Lorentzian CO2 line wings to 500 cm-1.
+# Run: pyharp-rce co2_wings.yaml
+gravity: 10.0                                      # m/s2
+pressure: {bottom: 1.0e5, top: 1.0, levels: 100}   # Pa, evenly spaced in log(p)
+start: {surface: 285, minimum: 185}                # K, dry adiabat with a floor
+
+gas:
+  background: {CO2: 1}   # mole fractions
+  cp: 820                 # J/kg/K
+
+star:
+  spectrum: {file: opacity/kurucz_95, x: wavelength_m}
+  flux: 1367              # W/m2 normal to the beam
+  zenith_cosine: 0.5
+  day_fraction: 0.5
+surface_albedo: 0.2
+
+bands:                    # cm-1
+- {source: thermal, range: [1, 4000], spacing: 1, opacities: [line, cia, rayleigh]}
+- {source: star, range: [1, 15000], spacing: 1, opacities: [line, cia, rayleigh]}
+- {source: star, range: [15000, 50000], spacing: 10, opacities: [rayleigh]}
+
+opacities:                # Pyharp options; tables from build_opacity.py
+  line: {type: molecule-line, data: [opacity/co2_wings.nc], species: [CO2]}
+  cia: {type: molecule-cia, data: [opacity/co2_wings.nc], species: [CO2]}
+  rayleigh: {type: rayleigh, species: [CO2], nmom: 4}

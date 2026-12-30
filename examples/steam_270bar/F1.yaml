@@ -1,0 +1,25 @@
+# 270 bar steam atmosphere around a 7000 K blackbody star, outgoing thermal flux 10,000 W/m2.
+# Run: pyharp-rce F1.yaml
+gravity: 9.81                                      # m/s2
+pressure: {bottom: 270.0e5, top: 1.0, levels: 60}  # Pa, evenly spaced in log(p)
+start: {pressure: [1.0e6, 1.0e3], temperature: [1700, 500]}  # Pa, K; linear in log(p)
+
+gas:
+  background: {H2O: 1}   # mole fractions; hot steam that stays above the boiling point
+  cp: 2600                # J/kg/K
+
+star:
+  spectrum: 7000          # K, blackbody
+  flux: 55000             # W/m2 normal to the beam; first guess, see target_olr
+  zenith_cosine: global-mean
+surface_albedo: 0
+
+target_olr: 10000         # W/m2; repeat the run with a new stellar flux until this is reached
+
+bands:                    # cm-1
+- {source: thermal, range: [1, 30000], spacing: 1, opacities: [line, rayleigh]}
+- {source: star, range: [1, 35714], spacing: 1, opacities: [line, rayleigh]}
+
+opacities:                # Pyharp options; table from build_opacity.py
+  line: {type: molecule-line, data: [opacity/steam.nc], species: [H2O]}
+  rayleigh: {type: rayleigh, species: [H2O], nmom: 4}

@@ -1,4 +1,4 @@
-"""Build the steam absorption tables steam_thermal.nc and steam_shortwave.nc.
+"""Build the steam absorption table steam.nc.
 
 Lines: HITEMP2010 up to 30000 cm-1 and HITRAN from there to 35714 cm-1, with pure self
 broadening. Continuum: MT_CKD 4.3. The data directory must hold
@@ -90,10 +90,8 @@ def main():
                           join="exact", **options)
     np.testing.assert_array_equal(table.wavenumber, np.arange(LAST + 1))
     assert all(np.isfinite(table[v].values).all() for v in table.data_vars)
-    # The solver samples these nodes directly, so each table holds exactly its band.
-    for name, last in (("thermal", HITEMP_LAST), ("shortwave", LAST)):
-        table.isel(wavenumber=slice(1, last + 1)).to_netcdf(out / f"steam_{name}.nc")
-        print("wrote", out / f"steam_{name}.nc", flush=True)
+    table.isel(wavenumber=slice(1, None)).to_netcdf(out / "steam.nc")
+    print("wrote", out / "steam.nc", flush=True)
 
 
 if __name__ == "__main__":

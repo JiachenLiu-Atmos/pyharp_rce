@@ -50,6 +50,14 @@ def test_given_faces_and_evaluation_of_a_fixed_profile():
         solve(P, START, lambda t, q: flux, gas, 9.81, face_pressure=pf[::-1])
 
 
+@pytest.mark.parametrize("gas", GASES.values(), ids=GASES)
+def test_accelerated_integration_reaches_the_same_equilibrium_in_fewer_steps(gas):
+    tight = dict(flux_tolerance=2e-3, heating_tolerance=1e-3)
+    fast = column(gas, "direct", accelerate=True, max_steps=2000, **tight)
+    assert fast.converged and fast.iterations < 1000 and np.isnan(fast.time_days)
+    np.testing.assert_allclose(fast.temperature, column(gas).temperature, atol=0.02)
+
+
 @pytest.mark.parametrize("start", [70., 85., 100.])
 def test_newton_crosses_the_convective_inhibition_threshold(start):
     # From the warmer starts a layer must drop below q_crit, where its equation changes.
