@@ -144,6 +144,8 @@ included.
 - Vapor is diagnosed: saturated, up to `max_vapor_mole_fraction` (below 1). There is no
   condensate, and rediagnosing the vapor releases no latent heat. Latent heat enters only
   through the moist adiabat.
+- Each layer is saturated on its own unless `cold_trap=True` (`cold_trap: true` in the input
+  file), which keeps the vapor no higher than in any layer below.
 - Unstable neighbors are merged into blocks that conserve sensible heat. Unsaturated layers
   follow the dry adiabat and saturated layers the moist adiabat. A saturated layer above an
   unsaturated one is adjusted as a dry pair; an unsaturated layer above a saturated one is

@@ -17,6 +17,7 @@ gas:
   molar_weight: {gasA: 0.030}
   cp: 1000
   max_vapor_mole_fraction: 0.03
+  cold_trap: true
   condensable: {name: vaporB, molar_weight: 0.020, cp_vapor: 1800,
                 latent_heat: 2.0e6, t_ref: 280, p_ref: 1500}
 ```
@@ -33,9 +34,9 @@ opacities:
 
 ![Temperature and vapor](figures/custom_gas.png)
 
-The column emits the 250 W/m² it absorbs, and the lowest layer is at 303.5 K. Without
-`vapor_b` in the thermal band it is at 285.6 K, so the vapor's absorption warms it by 18 K.
+The column emits the 250 W/m² it absorbs, and the lowest layer is at 301.8 K. Without
+`vapor_b` in the thermal band it is at 285.6 K, so the vapor's absorption warms it by 16 K.
 
-The vapor increases again in the upper layers. The model sets it to saturation at the local
-temperature and pressure, up to the cap; there is no transport that would keep the upper
-layers dry above a cold layer.
+`cold_trap` keeps the upper layers as dry as the driest layer below them. Without it, every
+layer is set to its own saturation: the vapor increases again to the cap at the top, and the
+lowest layer is at 303.5 K.

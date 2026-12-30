@@ -8,6 +8,7 @@ gas:
   background: {H2: 0.85, He: 0.15}
   cp: 12500
   max_vapor_mole_fraction: 1.0e-6
+  cold_trap: true                    # no more vapor than in the layers below
   condensable:
     name: TiO
     molar_weight: 0.0638664

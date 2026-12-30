@@ -9,7 +9,8 @@ P = np.geomspace(1e5, 1e4, 12)
 START = np.full(len(P), 250.)
 N2, CP = 0.0280134, 1040.
 GASES = {"dry": Gas(N2, CP, WATER, 0.), "moist": Gas(N2, CP, WATER, 0.9),
-         "light vapor": Gas(N2, CP, LIGHT, 0.01)}
+         "light vapor": Gas(N2, CP, LIGHT, 0.01),
+         "cold trap": Gas(N2, CP, WATER, 0.9, cold_trap=True)}
 
 
 def column(gas, method="newton", **kwargs):

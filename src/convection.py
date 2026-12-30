@@ -7,6 +7,8 @@ because a saturated layer lies above an unsaturated one, blocks that mix both.
 Latent heat enters only through the moist adiabat; rediagnosing the vapor after an
 adjustment is not a heat source. Arrays run top to bottom.
 """
+from dataclasses import replace
+
 import numpy as np
 from scipy.optimize import brentq
 
@@ -144,13 +146,13 @@ def _bracket_moist_block(t, pressure, capacity, start, stop, gas):
         return float(np.sum(c * neutral_profile(bottom, p, gas))) - target
 
     centre = float(t[stop - 1])
-    lo, hi = centre - 20.0, centre + 20.0
+    lo, hi = max(centre - 20.0, centre / 2), centre + 20.0
     r_lo, r_hi = residual(lo), residual(hi)
     for _ in range(30):
         if r_lo < 0 < r_hi:
             break
         if r_lo >= 0:
-            lo -= 2 * (hi - lo)
+            lo = max(lo - 2 * (hi - lo), lo / 2)  # stay above 0 K
             r_lo = residual(lo)
         if r_hi <= 0:
             hi += 2 * (hi - lo)
@@ -214,7 +216,7 @@ def _moist_sweep(t, pressure, mass, q, cp, gas, moist_tolerance, max_passes=20):
                                    moist_tolerance)[1][0]:
                     break
                 _bracket_moist_block(t, pressure, capacity, start, stop, gas)
-                q[start:stop] = gas.vapor(t[start:stop], pressure[start:stop])
+                q[start:stop] = gas.vapor(t, pressure)[start:stop]
                 blocks[-2:] = [(start, stop)]
         q = gas.vapor(t, pressure)
     # Saturation or q_crit can keep flipping at block edges.
@@ -260,7 +262,10 @@ def _moist_pairs(t, pressure, mass, q, cp, gas, moist_tolerance):
 # q_crit test there: its weight is in T/M.
 
 def neutral_upper_temperature(lower, p_upper, p_lower, gas, moist=True):
-    """Temperature at p_upper that is neutral to a layer at `lower` (K) and p_lower."""
+    """Temperature at p_upper that is neutral to a layer at `lower` (K) and p_lower.
+
+    The abundance cap of gas is that of the lower layer.
+    """
     def unsaturated(t, p):
         return (gas.condensable.saturation_vapor_pressure(t)
                 > gas.max_vapor_mole_fraction * p)
@@ -305,13 +310,15 @@ def neutral_upper_temperature(lower, p_upper, p_lower, gas, moist=True):
     raise RuntimeError("mixed block: no neutral upper temperature")
 
 
-def _solve_mixed_block(t, pressure, capacity, start, stop, gas, moist):
+def _solve_mixed_block(t, pressure, capacity, start, stop, gas, moist, cap):
     """Make t[start:stop] neutral with unchanged heat; return a layer index to split at.
 
     Heavy vapor with q > q_crit just above the unsaturated layers makes the neutral
     profile jump as the bottom temperature changes. If the heat content falls in that
     gap, the two limiting profiles are blended. The boundary pair is then stable (its
     temperature lies between the two neutral values), and the block is split there.
+    cap is the largest vapor mole fraction of the block; with a cold trap, that of the
+    layer below it.
     """
     p, c = pressure[start:stop], capacity[start:stop]
     old = t[start:stop].copy()
@@ -319,8 +326,13 @@ def _solve_mixed_block(t, pressure, capacity, start, stop, gas, moist):
     def profile(bottom):
         new = np.empty(stop - start)
         new[-1] = bottom
+        local = replace(gas, max_vapor_mole_fraction=cap) if gas.cold_trap else gas
         for k in range(len(new) - 2, -1, -1):
-            new[k] = neutral_upper_temperature(new[k + 1], p[k], p[k + 1], gas, moist)
+            new[k] = neutral_upper_temperature(new[k + 1], p[k], p[k + 1], local, moist)
+            if gas.cold_trap:
+                x = gas.condensable.saturation_vapor_pressure(new[k + 1]) / p[k + 1]
+                if x < local.max_vapor_mole_fraction:
+                    local = replace(gas, max_vapor_mole_fraction=float(x))
         return new
 
     def residual(new):
@@ -380,7 +392,10 @@ def mixed_adjust(temperature, pressure, mass, cp, gas, moist=True, moist_toleran
         merged, changed = _merge(blocks, unstable)
         blocks = []
         for (start, stop), redo in zip(merged, changed):
-            split = (_solve_mixed_block(t, pressure, capacity, start, stop, gas, moist)
+            cap = gas.max_vapor_mole_fraction
+            if gas.cold_trap and stop < n:
+                cap = float(gas.mole_fraction(q[stop]))
+            split = (_solve_mixed_block(t, pressure, capacity, start, stop, gas, moist, cap)
                      if redo else None)
             blocks += [(start, stop)] if split is None else [(start, split), (split, stop)]
     raise RuntimeError("Mixed-block adjustment exceeded its iteration limit")

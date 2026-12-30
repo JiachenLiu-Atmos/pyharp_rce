@@ -207,7 +207,7 @@ class SpectralRadiation:
         p, t = self.p, temperature
         pm, tm = (p[:-1] + p[1:]) / 2, (t[:-1] + t[1:]) / 2
         weight = self.gas.mean_molar_weight(vapor)
-        x = vapor * weight / self.gas.condensable.molar_weight
+        x = self.gas.mole_fraction(vapor)
         x, weight = (x[:-1] + x[1:]) / 2, (weight[:-1] + weight[1:]) / 2
         dz = (p[:-1] - p[1:]) * R * tm / (self.gravity * pm * weight)
         fraction = np.outer(1 - x, self.fraction)

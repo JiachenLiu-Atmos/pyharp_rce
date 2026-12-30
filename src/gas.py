@@ -1,7 +1,8 @@
 """Thermodynamics of a fixed background gas plus one condensable vapor.
 
 Vapor is diagnosed from T and P, not transported: its mole fraction is
-min(p_sat(T)/P, max_vapor_mole_fraction). Mass fractions are kg vapor per kg gas.
+min(p_sat(T)/P, max_vapor_mole_fraction), and with cold_trap no more than in any layer
+below. Mass fractions are kg vapor per kg gas.
 """
 from dataclasses import dataclass
 import math
@@ -99,11 +100,15 @@ class Gas:
     max_vapor_mole_fraction is the vapor abundance of layers too warm to be saturated.
     It must stay below 1: in pure vapor a layer above its boiling point could not be
     told from a saturated one.
+
+    cold_trap=True keeps the vapor of each layer at or below that of every layer beneath
+    it, so the air above a cold layer stays as dry as that layer.
     """
     background_molar_weight: float
     cp_background: float
     condensable: Condensable
     max_vapor_mole_fraction: float
+    cold_trap: bool = False
 
     def __post_init__(self):
         if not (self.background_molar_weight > 0 and self.cp_background > 0):
@@ -120,6 +125,10 @@ class Gas:
         return 1 / ((1 - vapor) / self.background_molar_weight
                     + vapor / self.condensable.molar_weight)
 
+    def mole_fraction(self, vapor):
+        """Vapor mole fraction from its mass fraction."""
+        return vapor * self.mean_molar_weight(vapor) / self.condensable.molar_weight
+
     def saturation(self, temperature, pressure):
         """Vapor mass fraction at saturation, without the abundance cap."""
         vapor_pressure = self.condensable.saturation_vapor_pressure(temperature, pressure)
@@ -127,9 +136,15 @@ class Gas:
         return epsilon * vapor_pressure / (pressure + (epsilon - 1) * vapor_pressure)
 
     def vapor(self, temperature, pressure):
-        """Diagnosed vapor mass fraction: saturated, up to the abundance cap."""
+        """Diagnosed vapor mass fraction: saturated, up to the abundance cap.
+
+        With cold_trap, give the whole column, in either direction.
+        """
         vapor_pressure = self.condensable.saturation_vapor_pressure(temperature, pressure)
         x = np.minimum(vapor_pressure / pressure, self.max_vapor_mole_fraction)
+        if self.cold_trap and np.ndim(x):
+            upward = slice(None, None, 1 if pressure[0] > pressure[-1] else -1)
+            x = np.minimum.accumulate(x[upward])[upward]
         mean = (1 - x) * self.background_molar_weight + x * self.condensable.molar_weight
         return x * self.condensable.molar_weight / mean
 

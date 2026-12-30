@@ -29,6 +29,7 @@ gas:
   cp: 12500                          # J/kg/K, of the whole background
   max_vapor_mole_fraction: 0.01      # vapor in layers too warm to be saturated
   condensable: WATER
+  cold_trap: true                    # default false
 ```
 
 The background can have any names. The molar weight comes from the formula; for a name that
@@ -38,6 +39,10 @@ is not one, or an element the package does not know, give it in kg/mol:
   background: {air: 1}
   molar_weight: {air: 0.02896}
 ```
+
+The vapor of each layer is at saturation, up to `max_vapor_mole_fraction`. Above the coldest
+layers saturation rises again as the pressure falls, and so does the vapor. `cold_trap: true`
+stops this: no layer holds a larger mole fraction than any layer below it.
 
 Leave out `condensable` and `max_vapor_mole_fraction` for a dry gas. `condensable` is one of
 

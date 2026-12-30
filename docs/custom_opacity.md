@@ -36,12 +36,12 @@ opacities:
 
 ![Temperature and vapor](figures/custom_opacity.png)
 
-The vapor condenses between about 300 and 6000 Pa. It absorbs starlight high in the
-column, which makes the layers above 200 Pa warmer than those just
-below and lowers the bottom temperature from 2222 K
-(without its absorption) to 1988 K.
+The vapor condenses above about 5000 Pa and falls to its lowest abundance near 900 Pa;
+`cold_trap` keeps that value above. It absorbs starlight, which lowers the bottom temperature
+from 2222 K (without its absorption) to 1988 K.
 
-Two limits matter for such species. The model lets one vapor condense as itself, so a
-condensate that forms by a reaction enters only through the saturation curve you give. The
-vapor also returns above the condensed layers, because it is set by the local saturation and
-not transported.
+Without `cold_trap` the vapor returns above the cold layer, absorbs starlight there and warms
+the top from 1236 to 1303 K. The bottom temperature changes by only 0.5 K.
+
+The model lets one vapor condense as itself. A condensate that forms by a reaction enters
+only through the saturation curve you give.

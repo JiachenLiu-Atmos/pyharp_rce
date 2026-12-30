@@ -1,8 +1,10 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from pyharp_rce import AMMONIA_ICE, METHANE_ICE, WATER, Condensable, Gas, adjust_column, instability
-from pyharp_rce.convection import neutral_profile, neutral_upper_temperature
+from pyharp_rce.convection import _bracket_moist_block, neutral_profile, neutral_upper_temperature
 from pyharp_rce.stability import SATURATED, pair_constraints
 
 # A made-up vapor, lighter than N2, to check that nothing assumes water.
@@ -16,6 +18,8 @@ GASES = {
     "methane ice in H2": Gas(0.0023, 11000., METHANE_ICE, 0.04),
     "ammonia ice in H2": Gas(0.0023, 11000., AMMONIA_ICE, 0.001),
 }
+GASES |= {f"{name}, cold trap": replace(GASES[name], cold_trap=True)
+          for name in ("water in H2", "light vapor in N2", "methane ice in H2")}
 
 
 @pytest.fixture(params=GASES, ids=str)
@@ -61,6 +65,26 @@ def test_adjusted_random_columns_are_stable_and_conserve_heat(gas):
         assert not np.any(instability(new, p, q, gas))
         np.testing.assert_allclose(changes.sum(axis=0), new - t, atol=1e-9)
         np.testing.assert_array_equal(q, gas.vapor(new, p))
+
+
+def test_cold_trap_keeps_the_air_above_a_cold_layer_dry():
+    gas = replace(GASES["water in N2"], max_vapor_mole_fraction=0.01, cold_trap=True)
+    free = replace(gas, cold_trap=False)
+    p = np.array([1e5, 5e4, 2e4, 1e4, 5e3, 1e3])        # bottom to top
+    t = np.array([300., 270., 220., 230., 210., 250.])  # coldest layers: 220 K, then 210 K
+    x, local = (g.mole_fraction(g.vapor(t, p)) for g in (gas, free))
+    np.testing.assert_allclose(x[:3], local[:3])
+    assert local[3] > local[2] and x[3] == pytest.approx(x[2])
+    np.testing.assert_allclose(x, np.minimum.accumulate(local))
+    np.testing.assert_array_equal(gas.vapor(t[::-1], p[::-1]), gas.vapor(t, p)[::-1])
+
+
+def test_moist_block_of_a_very_cold_column():
+    # The search for the bottom temperature must not go below 0 K.
+    p = np.array([1e4, 2e4])
+    t = np.array([60., 20.])
+    _bracket_moist_block(t, p, np.array([1., 0.1]), 0, 2, GASES["light vapor in N2"])
+    np.testing.assert_allclose(t[0] + 0.1 * t[1], 62.)
 
 
 def test_dry_block_follows_one_adiabat():

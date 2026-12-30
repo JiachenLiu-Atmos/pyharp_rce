@@ -9,6 +9,7 @@ gas:
   molar_weight: {gasA: 0.030}        # kg/mol, for names that are not a formula
   cp: 1000                           # J/kg/K
   max_vapor_mole_fraction: 0.03
+  cold_trap: true                    # no more vapor than in the layers below
   condensable:
     name: vaporB
     molar_weight: 0.020              # kg/mol

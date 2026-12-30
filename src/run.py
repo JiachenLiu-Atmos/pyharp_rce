@@ -15,7 +15,8 @@ from .spectral import SpectralRadiation, molar_weight
 
 KEYS = {"gravity", "surface_albedo", "pressure", "start", "gas", "star", "opacities", "bands",
         "radiative_transfer", "target_olr", "olr_tolerance", "solver"}
-GAS_KEYS = {"background", "molar_weight", "cp", "condensable", "max_vapor_mole_fraction"}
+GAS_KEYS = {"background", "molar_weight", "cp", "condensable", "max_vapor_mole_fraction",
+            "cold_trap"}
 CONDENSABLES = {k: v for k, v in vars(gases).items() if isinstance(v, Condensable)}
 
 
@@ -62,7 +63,12 @@ def make_gas(config, folder=Path("."), log=None):
         raise ValueError(f"unknown keys under gas: {', '.join(sorted(unknown))}")
     given = config.get("molar_weight", {})
     vapor, cap = config.get("condensable"), config.get("max_vapor_mole_fraction", 0.)
+    trap = config.get("cold_trap", False)
+    if not isinstance(trap, bool):
+        raise ValueError("cold_trap must be true or false")
     if vapor is None:
+        if trap:
+            raise ValueError("cold_trap needs a condensable")
         vapor = gases.WATER
         if cap > 0:
             raise ValueError("max_vapor_mole_fraction needs a condensable")
@@ -79,7 +85,7 @@ def make_gas(config, folder=Path("."), log=None):
         raise ValueError("molar weights are in kg/mol")
     weight = sum(x * (given[s] if s in given else molar_weight(s))
                  for s, x in config["background"].items())
-    return Gas(weight, config["cp"], vapor, cap), given
+    return Gas(weight, config["cp"], vapor, cap, trap), given
 
 
 def make_column(config, folder, gas):

@@ -138,6 +138,8 @@ def test_invented_gas_and_vapor(case):
     ({"condensable": "WATER"}, "needs max_vapor_mole_fraction"),
     ({"max_vapor_mole_fraction": 0.1}, "needs a condensable"),
     ({"cp_background": 1000}, "cp_background"),
+    ({"cold_trap": True}, "cold_trap needs"),
+    ({"condensable": "WATER", "max_vapor_mole_fraction": 0.1, "cold_trap": "on"}, "true or"),
     ({"condensable": {"name": "X", "molar_weight": 0.05, "cp_vapor": 900,
                       "latent_heat": 1e6}, "max_vapor_mole_fraction": 0.1}, "either saturation"),
 ])
@@ -178,6 +180,17 @@ def test_condensable_with_its_own_opacity_table_and_saturation_curve(case):
     np.testing.assert_allclose(vapor.latent(t), 6000 * 8.314462618 / 0.0638664, rtol=1e-6)
     thin, thick = (radiation.fluxes(r.temperature, np.full(15, q))[0][-1] for q in (1e-4, .02))
     assert thick < thin - 1
+
+
+def test_cold_trap_in_the_input(case):
+    text = CASE.replace("cp: 1000}", "cp: 1000, condensable: WATER, "
+                        "max_vapor_mole_fraction: 0.01, cold_trap: true}")
+    case.write_text(text)
+    trapped = run(case, log=None)[0]
+    case.write_text(text.replace("cold_trap: true", "cold_trap: false"))
+    free = run(case, log=None)[0]
+    assert trapped.converged and free.converged
+    assert np.diff(free.vapor).max() > 0 and np.diff(trapped.vapor).max() <= 0
 
 
 def test_dry_gas_has_no_vapor():
