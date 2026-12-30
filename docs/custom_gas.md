@@ -1,7 +1,7 @@
 # Your own gas and vapor
 
 A background gas "gasA" and a vapor "vaporB" that exist only as numbers. Absorption is grey,
-so no opacity table is needed. Input: [case.yaml](../examples/custom_gas/case.yaml).
+so no opacity table is needed. Input: [case.yaml](https://github.com/JiachenLiu-Atmos/pyharp_rce/blob/main/examples/custom_gas/case.yaml).
 
 ```bash
 cd examples/custom_gas

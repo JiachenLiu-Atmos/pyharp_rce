@@ -2,7 +2,7 @@
 
 A species that is not built in, here TiO in a hot H2-He column, with a table of its
 absorption and a saturation curve. Input:
-[case.yaml](../examples/custom_opacity/case.yaml).
+[case.yaml](https://github.com/JiachenLiu-Atmos/pyharp_rce/blob/main/examples/custom_opacity/case.yaml).
 
 **The table and the curve are invented. They are not TiO data and the result says nothing
 about real TiO.** They show where your own data go.
@@ -15,12 +15,12 @@ pyharp-rce case.yaml -o output
 
 ## What to replace
 
-1. **Opacity table.** [make_table.py](../examples/custom_opacity/make_table.py) shows the
+1. **Opacity table.** [make_table.py](https://github.com/JiachenLiu-Atmos/pyharp_rce/blob/main/examples/custom_opacity/make_table.py) shows the
    netCDF layout: cross sections `sigma_line_tio` (the species name in lower case) against
    wavenumber, pressure and temperature. Real cross sections can be computed from an
    [ExoMol](https://www.exomol.com) line list, for example with
    [PyExoCross](https://github.com/ExoMol/PyExoCross).
-2. **Saturation curve.** [saturation.csv](../examples/custom_opacity/saturation.csv) lists
+2. **Saturation curve.** [saturation.csv](https://github.com/JiachenLiu-Atmos/pyharp_rce/blob/main/examples/custom_opacity/saturation.csv) lists
    temperature (K) and vapor pressure (Pa). The latent heat follows from it.
 3. **Background absorption.** The example uses a grey H2. A real case needs tables for the
    other absorbers too.

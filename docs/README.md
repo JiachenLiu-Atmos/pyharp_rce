@@ -1,16 +1,38 @@
-# pyharp-rce documentation
+# pyharp-rce
 
-- [Input file](input.md): every key.
+One-dimensional radiative-convective equilibrium for a background gas with one
+condensable species. Describe the atmosphere, star and opacities in one input file, and
+[Pyharp](https://github.com/chengcli/pyharp) computes the radiation. From Python you can
+use your own radiation instead.
 
-Examples, each with its input, how to run it and the result:
+## Install
+
+```bash
+pip install git+https://github.com/JiachenLiu-Atmos/pyharp_rce.git
+```
+
+The package itself needs only NumPy and SciPy. To compute spectra from an input file, also
+install [Pyharp](https://github.com/chengcli/pyharp), `pyyaml` and `netCDF4`.
+
+## First run
+
+This example needs no opacity data and takes a few seconds:
+
+```bash
+git clone https://github.com/JiachenLiu-Atmos/pyharp_rce.git
+cd pyharp_rce/examples/custom_gas
+pyharp-rce case.yaml -o output
+```
+
+It writes the equilibrium profile to `output/case.csv` and the fluxes to
+`output/case_flux.csv`. [Your own gas and vapor](custom_gas.md) explains the input.
+
+## Examples
 
 | Example | Shows | Needs |
 |---|---|---|
-| [Your own gas and vapor](custom_gas.md) | An invented gas and vapor from a few constants, grey absorption | nothing, runs in seconds |
+| [Your own gas and vapor](custom_gas.md) | An invented gas and vapor from a few constants, grey absorption | nothing |
 | [A condensable with its own opacity](custom_opacity.md) | A species such as TiO with an opacity table and a saturation curve | a table; the example makes one up |
-| [1 bar CO2](../examples/co2_1bar/README.md) | A real spectrum under the Sun | HITRAN, solar spectrum |
-| [270 bar steam](../examples/steam_270bar/README.md) | Adjusting the star to reach a given outgoing flux | HITRAN, HITEMP, continuum |
-| [Radiation from Python](../examples/grey_atmosphere.py) | Your own radiation function, without Pyharp | nothing |
-
-To add an example: a folder in `examples/` with the input file and `results/`, a page here
-and a row in this table. `python docs/plot.py` draws the figures.
+| [1 bar CO2](co2_1bar.md) | A real spectrum under the Sun | HITRAN, solar spectrum |
+| [270 bar steam](steam_270bar.md) | Adjusting the star to reach a given outgoing flux | HITRAN, HITEMP, continuum |
+| [Radiation from Python](python.md) | Your own radiation function, without Pyharp | nothing |

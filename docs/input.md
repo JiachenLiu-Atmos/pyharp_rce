@@ -49,24 +49,24 @@ Leave out `condensable` and `max_vapor_mole_fraction` for a dry gas. `condensabl
 1. a built-in name: `WATER`, `METHANE`, `METHANE_ICE`, `AMMONIA`, `AMMONIA_ICE`;
 2. constants, with one known point of the saturation curve such as the boiling point:
 
-   ```yaml
-   condensable: {name: X, molar_weight: 0.020, cp_vapor: 1800,   # kg/mol, J/kg/K
-                 latent_heat: 2.0e6, t_ref: 280, p_ref: 1500}    # J/kg, K, Pa
-   ```
+    ```yaml
+    condensable: {name: X, molar_weight: 0.020, cp_vapor: 1800,   # kg/mol, J/kg/K
+                  latent_heat: 2.0e6, t_ref: 280, p_ref: 1500}    # J/kg, K, Pa
+    ```
 
-   The latent heat alone gives only the slope of the saturation curve, so the point is
-   needed too. `latent_heat_slope` (J/kg/K) lets the latent heat fall linearly with
-   temperature from `t_ref`; the default is 0.
+    The latent heat alone gives only the slope of the saturation curve, so the point is
+    needed too. `latent_heat_slope` (J/kg/K) lets the latent heat fall linearly with
+    temperature from `t_ref`; the default is 0.
 3. a saturation curve, from a csv file (K, Pa, one header line) or lists:
 
-   ```yaml
-   condensable: {name: X, molar_weight: 0.020, cp_vapor: 1800, saturation: curve.csv}
-   # or  saturation: {temperature: [250, 280, 310], pressure: [180, 1500, 8900]}
-   ```
+    ```yaml
+    condensable: {name: X, molar_weight: 0.020, cp_vapor: 1800, saturation: curve.csv}
+    # or  saturation: {temperature: [250, 280, 310], pressure: [180, 1500, 8900]}
+    ```
 
-   Do not give a latent heat here: it follows from the slope of the curve by
-   Clausius-Clapeyron. The run fits a latent heat that is linear in temperature and prints
-   the largest error of the fit. If it is large, give only the temperatures you need.
+    Do not give a latent heat here: it follows from the slope of the curve by
+    Clausius-Clapeyron. The run fits a latent heat that is linear in temperature and prints
+    the largest error of the fit. If it is large, give only the temperatures you need.
 
 ## Opacities
 
