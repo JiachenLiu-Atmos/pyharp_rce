@@ -35,7 +35,6 @@ Examples:
 
 - [grey_atmosphere.py](examples/grey_atmosphere.py): a complete case without other packages.
 - [steam_270bar](examples/steam_270bar): equilibrium of a steam atmosphere with Pyharp.
-- [sub_neptune_fluxes](examples/sub_neptune_fluxes): Pyharp fluxes on two fixed profiles.
 
 - `method="newton"` (default) solves for the whole column at once, then checks the result
   with one radiative step and convective adjustment. If the check fails, it continues with
@@ -98,6 +97,9 @@ included.
 Newton iteration may not converge when layers switch between saturated and unsaturated.
 The time integration that follows can then take many steps.
 
+A column can have more than one stable equilibrium, usually with the cloud base in a
+different layer. The result then depends on the starting profile, so try several starts
+when the cloud base matters.
 ## Test
 
 From a clone of the repository:

@@ -43,14 +43,17 @@ def predict(pressure, initial, flux_residual, gas, *, dry=True, moist=True, max_
         faces = np.flatnonzero(active)
         # Aim infinitesimally to the stable side of dry neutrality.
         residual[faces] = excess[faces] + 1e-9
-        return flux, dry_pairs, excess, faces, residual
+        kind = np.zeros(len(t), dtype=int)  # equation in use at each face
+        kind[faces] = np.where(dry_pairs[faces], 1, 2)
+        return flux, dry_pairs, excess, faces, residual, kind
 
     t = np.array(initial, dtype=float, copy=True)
     current = evaluate(t)
     jac = None
     best, best_score = t.copy(), np.inf
+    relaxed = 0
     for step in range(max_steps + 1):
-        flux, dry_pairs, excess, faces, residual = current
+        flux, dry_pairs, excess, faces, residual, kind = current
         score = np.max(np.abs(residual))
         if log:
             log(f"Newton {step}: TOA minus bottom {flux[-1]:.6g} W/m², "
@@ -80,20 +83,37 @@ def predict(pressure, initial, flux_residual, gas, *, dry=True, moist=True, max_
                 matrix[faces, faces + (faces % 2 != parity)] = deriv[faces]
         delta = np.linalg.lstsq(matrix, -residual, rcond=1e-10)[0]
         delta *= min(1., 20. / max(np.max(abs(delta)), 1e-12))
+        full = delta.copy()
         # Allow temporary growth when the set of convective faces changes.
         # Strict descent can stall at the saturation boundary on a cold start.
         for _ in range(8):
             trial = t + delta
             if np.all(trial > 0):
                 candidate = evaluate(trial)
-                if np.max(abs(candidate[-1])) < 1.25 * score:
+                if np.max(abs(candidate[4])) < 1.25 * score:
                     break
             delta *= 0.5
         else:
-            if fresh:
+            if not fresh:
+                jac = None
+                continue
+            # Stuck. The residual of a face jumps when a layer crosses q_sat or q_crit and
+            # its equation changes, so judge the step by the other faces. Doing this only
+            # here matters: always doing it can lead to a different equilibrium from the
+            # one that time integration reaches.
+            if relaxed == 5:
                 break
-            jac = None
-            continue
+            for factor in (1., 0.5, 0.25):
+                trial = t + factor * full
+                if np.any(trial <= 0):
+                    continue
+                candidate = evaluate(trial)
+                same = candidate[5] == kind
+                if not same.all() and np.max(abs(candidate[4][same])) < 1.25 * score:
+                    break
+            else:
+                break
+            relaxed += 1
         change = trial - t
         if np.max(abs(change)) < 1e-11:
             break

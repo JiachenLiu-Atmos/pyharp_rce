@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from grey import grey_radiation
-from pyharp_rce import Gas, WATER, instability, predict, solve
+from pyharp_rce import METHANE_ICE, WATER, Gas, instability, predict, solve
 from test_convection import LIGHT
 
 P = np.geomspace(1e5, 1e4, 12)
@@ -48,6 +48,16 @@ def test_given_faces_and_evaluation_of_a_fixed_profile():
     np.testing.assert_allclose(r.radiative_heating * r.mass * CP / 86400, -np.diff(flux))
     with pytest.raises(ValueError):
         solve(P, START, lambda t, q: flux, gas, 9.81, face_pressure=pf[::-1])
+
+
+@pytest.mark.parametrize("start", [70., 85., 100.])
+def test_newton_crosses_the_convective_inhibition_threshold(start):
+    # From the warmer starts a layer must drop below q_crit, where its equation changes.
+    p = np.geomspace(2e5, 1e4, 30)
+    gas = Gas(0.0023, 11000., METHANE_ICE, 0.02)
+    r = solve(p, np.full(30, start), grey_radiation(p, flux=0.8), gas, 10., max_steps=0)
+    assert r.converged
+    np.testing.assert_allclose(r.net_flux + r.convective_flux, 0.8, atol=1e-3)
 
 
 def test_failed_prediction_continues_with_time_integration():

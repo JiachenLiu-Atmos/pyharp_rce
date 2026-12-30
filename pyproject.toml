@@ -19,8 +19,9 @@ test = ["pytest"]
 [project.urls]
 Repository = "https://github.com/JiachenLiu-Atmos/pyharp_rce"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = ["pyharp_rce"]
+package-dir = { pyharp_rce = "src" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
