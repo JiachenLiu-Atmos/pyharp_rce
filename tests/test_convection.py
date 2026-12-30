@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pyharp_rce import WATER, Condensable, Gas, adjust_column, instability
+from pyharp_rce import AMMONIA_ICE, METHANE_ICE, WATER, Condensable, Gas, adjust_column, instability
 from pyharp_rce.convection import neutral_profile, neutral_upper_temperature
 from pyharp_rce.stability import SATURATED, pair_constraints
 
@@ -13,6 +13,8 @@ GASES = {
     "water in N2": Gas(0.0280134, 1040., WATER, 0.5),
     "steam-rich": Gas(0.0280134, 1040., WATER, 0.9),
     "light vapor in N2": Gas(0.0280134, 1040., LIGHT, 0.3),
+    "methane ice in H2": Gas(0.0023, 11000., METHANE_ICE, 0.04),
+    "ammonia ice in H2": Gas(0.0023, 11000., AMMONIA_ICE, 0.001),
 }
 
 

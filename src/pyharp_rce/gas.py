@@ -27,12 +27,20 @@ class Condensable:
             if not getattr(self, name) > 0:
                 raise ValueError(f"{name} must be positive")
 
+    @property
+    def _zero_latent_temperature(self):
+        """Where the linear L(T) reaches zero; p_sat stays constant above it."""
+        if self.latent_heat_slope <= 0:
+            return np.inf
+        return self.t_ref + self.latent_heat / self.latent_heat_slope
+
     def latent(self, temperature):
         """Latent heat of vaporization, J/kg."""
         return self.latent_heat - self.latent_heat_slope * (temperature - self.t_ref)
 
     def saturation_vapor_pressure(self, temperature, pressure=np.inf):
         """Clausius-Clapeyron vapor pressure (Pa), capped at the total pressure."""
+        temperature = np.minimum(temperature, self._zero_latent_temperature)
         # Integrate d ln(p_sat)/dT = L(T)/(R_v*T**2) from t_ref to T.
         R_v = R / self.molar_weight
         log_ratio = ((self.latent_heat + self.latent_heat_slope * self.t_ref) / R_v
@@ -43,6 +51,20 @@ class Condensable:
 
 WATER = Condensable("H2O", molar_weight=0.01801528, latent_heat=2.5e6, cp_vapor=1850.0,
                     t_ref=273.16, p_ref=611.657, latent_heat_slope=2230.0)
+
+# Over liquid. Reference point (just above the triple point), latent heat, its slope and
+# the vapor heat capacity: NIST Chemistry WebBook, saturation properties of the fluid.
+METHANE = Condensable("CH4", molar_weight=0.0160425, latent_heat=5.4425e5, cp_vapor=2110.0,
+                      t_ref=90.7, p_ref=11705.0, latent_heat_slope=1450.0)
+AMMONIA = Condensable("NH3", molar_weight=0.0170305, latent_heat=1.4889e6, cp_vapor=2023.0,
+                      t_ref=195.5, p_ref=6058.2, latent_heat_slope=2500.0)
+# Over ice, below the same points. Latent heat: vaporization as above plus fusion, 0.9392
+# (CH4, NIST) and 5.653 kJ/mol (NH3). Slope: chosen to follow the sublimation pressures of
+# Fray & Schmitt (2009), Planet. Space Sci. 57, 2053.
+METHANE_ICE = Condensable("CH4", molar_weight=0.0160425, latent_heat=6.0279e5,
+                          cp_vapor=2110.0, t_ref=90.7, p_ref=11705.0, latent_heat_slope=500.0)
+AMMONIA_ICE = Condensable("NH3", molar_weight=0.0170305, latent_heat=1.8208e6,
+                          cp_vapor=2023.0, t_ref=195.5, p_ref=6058.2, latent_heat_slope=500.0)
 
 
 @dataclass(frozen=True)
@@ -125,9 +147,10 @@ class Gas:
         T, P, c = float(temperature), float(pressure), self.condensable
         L = c.latent_heat - c.latent_heat_slope * (T - c.t_ref)
         R_c, R_n = R / c.molar_weight, R / self.background_molar_weight
+        T_sat = min(T, float(c._zero_latent_temperature))
         log_ratio = ((c.latent_heat + c.latent_heat_slope * c.t_ref) / R_c
-                     * (1 / c.t_ref - 1 / T)
-                     - c.latent_heat_slope / R_c * math.log(T / c.t_ref))
+                     * (1 / c.t_ref - 1 / T_sat)
+                     - c.latent_heat_slope / R_c * math.log(T_sat / c.t_ref))
         P_c = min(c.p_ref * math.exp(min(max(log_ratio, -700.), 600.)), P)
         P_n = P - P_c
         alpha_c = P_c * R_n / (P_n * R_c) if P_n > 0 else 0.0
