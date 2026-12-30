@@ -71,11 +71,12 @@ The site is built from `docs/` and updated with every push to main. To see it lo
 
 ```bash
 pip install -r docs/requirements.txt
-mkdocs serve
+sphinx-build -b dirhtml docs site
+python -m http.server --directory site
 ```
 
 To add an example, make a folder in `examples/` with the input file and `results/`, write a
-page in `docs/`, and list it in `mkdocs.yml` and `docs/README.md`. `python docs/plot.py`
+page in `docs/`, and list it twice in `docs/index.md`: in the table and in the `toctree`. `python docs/plot.py`
 draws the figures.
 
 ## License

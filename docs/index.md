@@ -5,6 +5,27 @@ condensable species. Describe the atmosphere, star and opacities in one input fi
 [Pyharp](https://github.com/chengcli/pyharp) computes the radiation. From Python you can
 use your own radiation instead.
 
+```{toctree}
+:caption: Contents
+:maxdepth: 2
+
+input
+condensables
+python
+model
+```
+
+```{toctree}
+:caption: Examples
+:maxdepth: 1
+:hidden:
+
+custom_gas
+custom_opacity
+co2_1bar
+steam_270bar
+```
+
 ## Install
 
 ```bash
