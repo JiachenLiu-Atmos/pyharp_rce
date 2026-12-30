@@ -57,6 +57,7 @@ Leave out `condensable` and `max_vapor_mole_fraction` for a dry gas. `condensabl
     The latent heat alone gives only the slope of the saturation curve, so the point is
     needed too. `latent_heat_slope` (J/kg/K) lets the latent heat fall linearly with
     temperature from `t_ref`; the default is 0.
+
 3. a saturation curve, from a csv file (K, Pa, one header line) or lists:
 
     ```yaml
