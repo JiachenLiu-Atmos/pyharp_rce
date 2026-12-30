@@ -15,6 +15,7 @@ import yaml
 
 from .gas import R
 
+AVOGADRO = 6.02214076e23
 ATOMIC_WEIGHT = {"H": 1.00794, "He": 4.002602, "C": 12.0107, "N": 14.0067, "O": 15.9994,
                  "S": 32.065, "Ar": 39.948}
 FLAGS = {("toon", "thermal"): "planck,hard_surface", ("toon", "star"): "",
@@ -22,13 +23,13 @@ FLAGS = {("toon", "thermal"): "planck,hard_surface", ("toon", "star"): "",
          ("disort", "star"): "lamber,quiet,onlyfl"}
 
 
-def elements(formula):
-    return {a: int(n or 1) for a, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula)}
-
-
 def molar_weight(formula):
     """kg/mol"""
-    return sum(ATOMIC_WEIGHT[a] * n for a, n in elements(formula).items()) / 1000
+    atoms = re.findall(r"([A-Z][a-z]?)(\d*)", formula)
+    if "".join(a + n for a, n in atoms) != formula or any(a not in ATOMIC_WEIGHT
+                                                          for a, _ in atoms):
+        raise ValueError(f"give the molar weight of {formula} under gas: molar_weight")
+    return sum(ATOMIC_WEIGHT[a] * int(n or 1) for a, n in atoms) / 1000
 
 
 def _write_nodes(source, destination, wavenumber):
@@ -48,7 +49,23 @@ def _write_nodes(source, destination, wavenumber):
         for name, v in src.variables.items():
             new = dst.createVariable(name, v.dtype, v.dimensions)
             new.setncatts({k: a for k, a in v.__dict__.items() if k != "_FillValue"})
-            new[:] = v[:][..., index] if "wavenumber" in v.dimensions else v[:]
+            new[:] = (np.take(v[:], index, axis=v.dimensions.index("wavenumber"))
+                      if "wavenumber" in v.dimensions else v[:])
+
+
+def _write_grey(destination, wavenumber, name, cross_section):
+    """A line table with one cross section (cm2/molecule) everywhere."""
+    axes = {"wavenumber": (wavenumber, "cm^-1"), "pressure": ([1., 1e5], "Pa"),
+            "del_temperature": ([-1., 1.], "K")}
+    with Dataset(destination, "w") as d:
+        for axis, (values, unit) in axes.items():
+            d.createDimension(axis, len(values))
+            d.createVariable(axis, "f8", (axis,))[:] = values
+            d[axis].units = unit
+        d.createVariable("temperature", "f8", ("pressure",))[:] = 300.
+        d["temperature"].units = "K"
+        sigma = d.createVariable(f"sigma_line_{name.lower()}", "f8", tuple(axes))
+        sigma[:], sigma.units = cross_section, "cm^2 molecule^-1"
 
 
 class Star:
@@ -85,6 +102,7 @@ class Star:
 
 class Band:
     def __init__(self, spec, opacities, species, layers, columns, solver, streams, folder):
+        """species: molar weight (kg/mol) by name."""
         self.source = spec["source"]
         if self.source not in ("thermal", "star"):
             raise ValueError("band source must be thermal or star")
@@ -96,13 +114,25 @@ class Band:
         tmp, used = Path(self._tmp.name), {}
         for name in spec["opacities"]:
             used[name] = dict(opacities[name])
+            if used[name]["type"] == "grey":
+                # Pyharp keeps table values beyond the ends, so this holds at any T and P.
+                kappa, gas = used[name]["kappa"], used[name]["species"][0]
+                if not kappa > 0 or len(used[name]["species"]) != 1:
+                    raise ValueError(f"{name}: grey needs one species and kappa above 0")
+                file = str(tmp / f"{name}.nc")
+                _write_grey(file, self.wn, gas, 1e4 * kappa * species[gas] / AVOGADRO)
+                used[name] = {"type": "molecule-line", "data": [file], "species": [gas]}
+                continue
             files = []
             for i, file in enumerate(used[name].get("data", [])):
                 files.append(str(tmp / f"{name}_{i}.nc"))
                 _write_nodes(folder / file, files[-1], self.wn)
             if files:
                 used[name]["data"] = files
-        config = {"species": [{"name": s, "composition": elements(s)} for s in species],
+        # Pyharp uses the composition only for the molar weight, so any gas can be written
+        # as the number of H atoms with the same weight.
+        config = {"species": [{"name": s, "composition": {"H": 1000 * w / ATOMIC_WEIGHT["H"]}}
+                              for s, w in species.items()],
                   "geometry": {"cells": {"nx1": layers}}, "opacities": used,
                   "bands": [{"name": "band", "range": [float(self.wn[0]), float(self.wn[-1])],
                              "opacities": list(used), "solver": solver,
@@ -140,7 +170,9 @@ class SpectralRadiation:
     """Callable for solver.solve; `flux` is the stellar flux normal to the beam, W/m²."""
 
     def __init__(self, pressure, gas, gravity, background, bands, opacities, star, *,
-                 surface_albedo=0., solver="toon", streams=4, folder=Path(".")):
+                 surface_albedo=0., solver="toon", streams=4, folder=Path("."),
+                 molar_weights=None):
+        """background: mole fractions; molar_weights: kg/mol of names that are no formula."""
         self.p, self.gas, self.gravity = pressure, gas, gravity
         self.species = list(background)
         self.fraction = np.array(list(background.values()), dtype=float)
@@ -149,15 +181,17 @@ class SpectralRadiation:
         if gas.max_vapor_mole_fraction > 0 and gas.condensable.name not in self.species:
             self.species.append(gas.condensable.name)
             self.fraction = np.r_[self.fraction, 0.]
+        known = {gas.condensable.name: gas.condensable.molar_weight, **(molar_weights or {})}
+        weights = {s: known[s] if s in known else molar_weight(s) for s in self.species}
         self.flux = star["flux"]
         if star.get("zenith_cosine") == "global-mean":
-            nodes, weights = np.polynomial.legendre.leggauss(4)
-            self.mu, self.weight = (nodes + 1) / 2, weights / 4
+            nodes, quadrature = np.polynomial.legendre.leggauss(4)
+            self.mu, self.weight = (nodes + 1) / 2, quadrature / 4
         else:
             self.mu = np.array([float(star["zenith_cosine"])])
             self.weight = np.array([float(star.get("day_fraction", 1.))])
         self.incident = float(np.sum(self.mu * self.weight))  # mean, per unit flux
-        self.bands = [Band(b, opacities, self.species, len(pressure) - 1, len(self.mu),
+        self.bands = [Band(b, opacities, weights, len(pressure) - 1, len(self.mu),
                            solver, streams, folder) for b in bands]
         self.albedo = surface_albedo
         stellar = [b for b in self.bands if b.source == "star"]

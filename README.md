@@ -52,6 +52,10 @@ opacities:                             # Pyharp options
   rayleigh: {type: rayleigh, species: [CO2], nmom: 4}
 ```
 
+The gas and the vapor can be your own, given by a few constants, and `type: grey` opacities
+need no table. See the [documentation](docs/README.md) for
+[every key](docs/input.md) and worked examples.
+
 This writes `case.csv` (pressure, temperature, vapor) and `case_flux.csv` (thermal, stellar
 and convective flux at the faces). File names are relative to the input file. `start` also
 takes a csv file or points, `{pressure: [...], temperature: [...]}`. With `target_olr`, the
@@ -59,6 +63,10 @@ run repeats with a new stellar flux until the outgoing thermal flux matches.
 
 Examples:
 
+- [custom_gas](docs/custom_gas.md): your own gas and vapor with grey absorption; runs in
+  seconds without any data.
+- [custom_opacity](docs/custom_opacity.md): a condensable with its own opacity table and
+  saturation curve.
 - [co2_1bar](examples/co2_1bar): 1 bar CO2 under the Sun, after Ding & Wordsworth (2019).
 - [steam_270bar](examples/steam_270bar): 270 bar steam with a given outgoing flux.
 - [grey_atmosphere.py](examples/grey_atmosphere.py): your own radiation from Python.
@@ -109,6 +117,8 @@ gas = Gas(background_molar_weight=0.0023, cp_background=11000.0,
 # or your own constants
 vapor = Condensable(name, molar_weight, latent_heat, cp_vapor, t_ref, p_ref,
                     latent_heat_slope=0.0)
+# or a saturation curve (K, Pa), which also sets the latent heat
+vapor = Condensable.from_curve(name, molar_weight, cp_vapor, temperature, pressure)
 ```
 
 The saturation pressure follows Clausius-Clapeyron from `(t_ref, p_ref)` with a latent heat

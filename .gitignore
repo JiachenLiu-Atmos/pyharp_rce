@@ -6,3 +6,4 @@ dist/
 .ruff_cache/
 examples/*/opacity/
 examples/*/output/
+examples/*/made_up.nc

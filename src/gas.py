@@ -27,6 +27,31 @@ class Condensable:
             if not getattr(self, name) > 0:
                 raise ValueError(f"{name} must be positive")
 
+    @classmethod
+    def from_curve(cls, name, molar_weight, cp_vapor, temperature, pressure):
+        """Constants from a saturation curve (K, Pa), without giving a latent heat.
+
+        Least-squares fit of ln(p_sat). The latent heat is the one that the slope of the
+        curve implies by Clausius-Clapeyron, so the two always agree. It is linear in
+        temperature for three or more points and constant for two.
+        """
+        t, p = np.asarray(temperature, dtype=float), np.asarray(pressure, dtype=float)
+        if t.ndim != 1 or t.shape != p.shape or len(np.unique(t)) < 2:
+            raise ValueError("a saturation curve needs at least two temperatures, "
+                             "with one pressure each")
+        if not (np.all(t > 0) and np.all(p > 0)):
+            raise ValueError("saturation temperatures and pressures must be positive")
+        t_ref = float(np.median(t))
+        terms = [np.ones_like(t), t_ref / t - 1, np.log(t / t_ref) + t_ref / t - 1]
+        terms = np.column_stack(terms[:2 if len(np.unique(t)) < 3 else 3])
+        fit = np.linalg.lstsq(terms, np.log(p), rcond=None)[0]
+        R_v = R / molar_weight
+        # ln(p) = ln(p_ref) - L/(R_v*t_ref) * (t_ref/T - 1)
+        #         - slope/R_v * (ln(T/t_ref) + t_ref/T - 1), L at t_ref
+        return cls(name, molar_weight, latent_heat=float(-fit[1] * R_v * t_ref),
+                   cp_vapor=cp_vapor, t_ref=t_ref, p_ref=float(np.exp(fit[0])),
+                   latent_heat_slope=float(-fit[2] * R_v) if len(fit) > 2 else 0.)
+
     @property
     def _zero_latent_temperature(self):
         """Where the linear L(T) reaches zero; p_sat stays constant above it."""

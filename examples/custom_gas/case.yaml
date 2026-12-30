@@ -1,0 +1,30 @@
+# An invented background gas and an invented vapor, given only by constants, with grey
+# absorption: no opacity table is needed.
+gravity: 10.0
+pressure: {bottom: 1.0e5, top: 100, levels: 60}
+start: {surface: 300, minimum: 200}
+
+gas:
+  background: {gasA: 1}              # any name
+  molar_weight: {gasA: 0.030}        # kg/mol, for names that are not a formula
+  cp: 1000                           # J/kg/K
+  max_vapor_mole_fraction: 0.03
+  condensable:
+    name: vaporB
+    molar_weight: 0.020              # kg/mol
+    cp_vapor: 1800                   # J/kg/K
+    latent_heat: 2.0e6               # J/kg at t_ref
+    t_ref: 280                       # K, one point of the saturation curve
+    p_ref: 1500                      # Pa
+
+star: {spectrum: 5772, flux: 1000, zenith_cosine: 0.5, day_fraction: 0.5}
+surface_albedo: 0.0
+
+bands:
+- {source: thermal, range: [10, 3000], spacing: 10, opacities: [gas_a, vapor_b]}
+- {source: star, range: [100, 40000], spacing: 100, opacities: [gas_a_star]}
+
+opacities:                           # kappa in m2 per kg of the species
+  gas_a: {type: grey, species: [gasA], kappa: 1.0e-4}
+  vapor_b: {type: grey, species: [vaporB], kappa: 1.0e-2}
+  gas_a_star: {type: grey, species: [gasA], kappa: 1.0e-5}

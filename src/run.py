@@ -1,6 +1,7 @@
 """Radiative-convective equilibrium from one input file: pyharp-rce case.yaml"""
 import argparse
 from pathlib import Path
+import re
 import time
 
 import numpy as np
@@ -14,16 +15,71 @@ from .spectral import SpectralRadiation, molar_weight
 
 KEYS = {"gravity", "surface_albedo", "pressure", "start", "gas", "star", "opacities", "bands",
         "radiative_transfer", "target_olr", "olr_tolerance", "solver"}
+GAS_KEYS = {"background", "molar_weight", "cp", "condensable", "max_vapor_mole_fraction"}
 CONDENSABLES = {k: v for k, v in vars(gases).items() if isinstance(v, Condensable)}
 
 
-def make_gas(config):
-    background, cp = config["background"], config["cp"]
-    weight = sum(x * molar_weight(s) for s, x in background.items())
-    if "condensable" not in config:
-        return Gas(weight, cp, gases.WATER, 0.)
-    return Gas(weight, cp, CONDENSABLES[config["condensable"]],
-               config["max_vapor_mole_fraction"])
+class Loader(yaml.SafeLoader):
+    """YAML that also reads 2.0e6 as a number; PyYAML wants 2.0e+6."""
+
+
+Loader.add_implicit_resolver("tag:yaml.org,2002:float",
+                             re.compile(r"[-+]?(\d+\.?\d*|\.\d+)[eE][-+]?\d+$"),
+                             list("-+.0123456789"))
+
+
+def make_condensable(config, folder, log=None):
+    """Condensable from its constants, or from a saturation curve instead of a latent heat."""
+    c = dict(config)
+    curve = c.pop("saturation", None)
+    wanted = ({"name", "molar_weight", "cp_vapor"} if curve is not None else
+              {"name", "molar_weight", "cp_vapor", "latent_heat", "t_ref", "p_ref"})
+    allowed = wanted if curve is not None else wanted | {"latent_heat_slope"}
+    if not wanted <= set(c) <= allowed:
+        raise ValueError("a condensable needs name, molar_weight, cp_vapor and either "
+                         "saturation (a curve, which sets the latent heat) or latent_heat, "
+                         "t_ref, p_ref and optionally latent_heat_slope")
+    if curve is None:
+        return Condensable(**c)
+    if isinstance(curve, str):
+        t, p = np.loadtxt(folder / curve, delimiter=",", skiprows=1, usecols=(0, 1),
+                          ndmin=2).T
+    else:
+        t, p = (np.array(curve[k], dtype=float) for k in ("temperature", "pressure"))
+    vapor = Condensable.from_curve(**c, temperature=t, pressure=p)
+    if log:
+        error = np.abs(vapor.saturation_vapor_pressure(t) / p - 1).max()
+        log(f"{vapor.name}: latent heat {vapor.latent(t.min()):.4g} J/kg at {t.min():g} K, "
+            f"{vapor.latent(t.max()):.4g} at {t.max():g} K from the saturation curve; "
+            f"fit within {100 * error:.2g}%")
+    return vapor
+
+
+def make_gas(config, folder=Path("."), log=None):
+    """Return the Gas and the molar weights (kg/mol) given in the input."""
+    unknown = set(config) - GAS_KEYS
+    if unknown:
+        raise ValueError(f"unknown keys under gas: {', '.join(sorted(unknown))}")
+    given = config.get("molar_weight", {})
+    vapor, cap = config.get("condensable"), config.get("max_vapor_mole_fraction", 0.)
+    if vapor is None:
+        vapor = gases.WATER
+        if cap > 0:
+            raise ValueError("max_vapor_mole_fraction needs a condensable")
+    elif "max_vapor_mole_fraction" not in config:
+        raise ValueError("a condensable needs max_vapor_mole_fraction")
+    elif isinstance(vapor, dict):
+        vapor = make_condensable(vapor, folder, log)
+    elif vapor in CONDENSABLES:
+        vapor = CONDENSABLES[vapor]
+    else:
+        raise ValueError(f"unknown condensable {vapor}: use {', '.join(CONDENSABLES)} "
+                         "or give its constants")
+    if any(w > 1 for w in (*given.values(), vapor.molar_weight)):
+        raise ValueError("molar weights are in kg/mol")
+    weight = sum(x * (given[s] if s in given else molar_weight(s))
+                 for s, x in config["background"].items())
+    return Gas(weight, config["cp"], vapor, cap), given
 
 
 def make_column(config, folder, gas):
@@ -33,13 +89,13 @@ def make_column(config, folder, gas):
         pressure = table.copy()
     else:
         c = config["pressure"]
-        pressure = np.geomspace(float(c["bottom"]), float(c["top"]), c["levels"])
+        pressure = np.geomspace(c["bottom"], c["top"], c["levels"])
     start = config["start"]
     if isinstance(start, str):
         t = np.loadtxt(folder / start, delimiter=",", skiprows=1, usecols=(0, 1))[::-1]
         return pressure, np.interp(np.log(pressure), np.log(t[:, 0]), t[:, 1])
     if "pressure" in start:
-        points = sorted(zip(map(float, start["pressure"]), start["temperature"]))
+        points = sorted(zip(start["pressure"], start["temperature"]))
         x, y = np.array(points, dtype=float).T
         return pressure, np.interp(np.log(pressure), np.log(x), y)
     kappa = R / gas.background_molar_weight / gas.cp_background
@@ -50,18 +106,19 @@ def make_column(config, folder, gas):
 def run(file, log=print):
     """Return the Result, the SpectralRadiation and the outgoing thermal flux (W/m²)."""
     file = Path(file)
-    config, folder = yaml.safe_load(file.read_text()), file.resolve().parent
+    config, folder = yaml.load(file.read_text(), Loader), file.resolve().parent
     unknown = set(config) - KEYS
     if unknown:
         raise ValueError(f"unknown keys in {file}: {', '.join(sorted(unknown))}")
     torch.set_default_dtype(torch.float64)
-    gas = make_gas(config["gas"])
+    gas, molar_weights = make_gas(config["gas"], folder, log)
     pressure, temperature = make_column(config, folder, gas)
     transfer = config.get("radiative_transfer", {})
     radiation = SpectralRadiation(
         pressure, gas, config["gravity"], config["gas"]["background"], config["bands"],
         config["opacities"], config["star"], folder=folder,
-        surface_albedo=config.get("surface_albedo", 0.), **transfer)
+        surface_albedo=config.get("surface_albedo", 0.), molar_weights=molar_weights,
+        **transfer)
     target = config.get("target_olr")
     tolerance = config.get("olr_tolerance", 1.)
     for i in range(20):

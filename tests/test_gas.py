@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from pyharp_rce import AMMONIA, AMMONIA_ICE, METHANE, METHANE_ICE, WATER, Gas
+from pyharp_rce import AMMONIA, AMMONIA_ICE, METHANE, METHANE_ICE, WATER, Condensable, Gas
 
 # NIST Chemistry WebBook, saturation properties: T (K), p (Pa), latent heat (kJ/kg)
 NIST = {
@@ -47,3 +47,26 @@ def test_hot_layers_never_count_as_saturated_again(vapor):
     gradient = gas.moist_gradient(t, np.full_like(t, 1e8))[0]
     slope = [gas.moist_slope(x, 1e8) for x in t]
     np.testing.assert_allclose(slope, t * gradient / 1e8, rtol=1e-12)
+
+
+def test_constants_from_a_saturation_curve():
+    t = np.linspace(280., 370., 10)
+    p = WATER.saturation_vapor_pressure(t)
+    fit = Condensable.from_curve("H2O", WATER.molar_weight, 1850., t, p)
+    np.testing.assert_allclose(fit.saturation_vapor_pressure(t), p, rtol=1e-9)
+    np.testing.assert_allclose(fit.latent(t), WATER.latent(t), rtol=1e-6)
+    two = Condensable.from_curve("H2O", WATER.molar_weight, 1850., t[[0, -1]], p[[0, -1]])
+    np.testing.assert_allclose(two.saturation_vapor_pressure(t[[0, -1]]), p[[0, -1]])
+    assert two.latent_heat == pytest.approx(WATER.latent(325.), rel=0.01)
+    # A measured curve: the latent heat follows without being given.
+    vapor, points, pressures = NIST["ammonia"]
+    t, latent = np.array(points).T
+    nist = Condensable.from_curve("NH3", vapor.molar_weight, 2023., t, pressures)
+    np.testing.assert_allclose(nist.latent(t), 1e3 * latent, rtol=0.06)
+
+
+@pytest.mark.parametrize("t, p", [([300.], [1e3]), ([300., 300.], [1e3, 1e3]),
+                                  ([250., 300.], [1e3, 0.]), ([250., 300.], [1e3, 1e2])])
+def test_unusable_saturation_curve_is_an_error(t, p):
+    with pytest.raises(ValueError):
+        Condensable.from_curve("X", 0.02, 1000., t, p)

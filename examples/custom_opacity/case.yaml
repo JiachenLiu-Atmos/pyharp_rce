@@ -1,0 +1,27 @@
+# A condensable with its own opacity table and saturation curve, in a hot H2-He column.
+# The table and the curve are INVENTED and are not TiO data; replace them with real ones.
+gravity: 10.0
+pressure: {bottom: 1.0e6, top: 10, levels: 60}
+start: {surface: 2600, minimum: 1000}
+
+gas:
+  background: {H2: 0.85, He: 0.15}
+  cp: 12500
+  max_vapor_mole_fraction: 1.0e-6
+  condensable:
+    name: TiO
+    molar_weight: 0.0638664
+    cp_vapor: 600
+    saturation: saturation.csv       # K, Pa; the latent heat follows from its slope
+
+star: {spectrum: 6000, flux: 1.0e6, zenith_cosine: global-mean}
+
+bands:
+- {source: thermal, range: [100, 20000], spacing: 100, opacities: [h2, tio]}
+- {source: star, range: [100, 30000], spacing: 100, opacities: [h2_star, tio]}
+
+opacities:
+  tio: {type: molecule-line, data: [made_up.nc], species: [TiO]}
+  h2: {type: grey, species: [H2], kappa: 1.0e-3}
+  h2_star: {type: grey, species: [H2], kappa: 1.0e-4}
+solver: {method: direct, accelerate: true}   # a few seconds; the default takes longer here
